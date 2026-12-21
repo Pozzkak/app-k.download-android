@@ -2,6 +2,8 @@ package com.pozzkak.kdownload
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -9,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -23,6 +26,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,9 +47,32 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusLabel: TextView
     private var pendingSharedUrl: String? = null
 
+    inner class AndroidBridge {
+        @JavascriptInterface
+        fun readClipboard(): String {
+            return try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val item = cm?.primaryClip?.getItemAt(0)
+                item?.coerceToText(this@MainActivity)?.toString() ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Ensure crisp dark status/navigation bars with light icons
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.parseColor("#09090B")
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.parseColor("#09090B")
+        val insetsController = WindowInsetsControllerCompat(window, window.decorView)
+        insetsController.isAppearanceLightStatusBars = false
+        insetsController.isAppearanceLightNavigationBars = false
 
         pendingSharedUrl = extractSharedUrl(intent)
         requestRuntimePermissions()
@@ -51,13 +81,31 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#09090B"))
         }
 
+        // Apply system bar & keyboard insets so header never overlaps Android status bar
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#09090B"))
             visibility = View.INVISIBLE
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isHorizontalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = false
+            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 databaseEnabled = true
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                textZoom = 100
+                builtInZoomControls = false
+                displayZoomControls = false
                 mediaPlaybackRequiresUserGesture = false
                 allowFileAccess = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE

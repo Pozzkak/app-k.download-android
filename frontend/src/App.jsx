@@ -137,6 +137,13 @@ export default function App() {
 
   async function handlePaste() {
     try {
+      if (window.AndroidBridge?.readClipboard) {
+        const text = window.AndroidBridge.readClipboard();
+        if (text) {
+          setUrl(text);
+          return;
+        }
+      }
       const text = await navigator.clipboard.readText();
       if (text) {
         setUrl(text);
@@ -237,13 +244,11 @@ export default function App() {
   const qualities = mode === 'video' ? VIDEO_QUALITIES : MP3_QUALITIES;
 
   return (
-    <div className="min-h-screen flex flex-col overflow-x-hidden" style={{ background: '#09090b' }}>
-      {/* Animated background ambient blobs */}
-      <div className="fixed top-0 left-[10%] sm:left-[15%] w-[350px] sm:w-[600px] h-[350px] sm:h-[600px] rounded-full pointer-events-none animate-breathe" style={{ background: 'radial-gradient(circle,rgba(121,40,202,0.14) 0%,transparent 70%)', filter: 'blur(90px)', zIndex: 0 }} />
-      <div className="fixed bottom-[10%] right-[5%] sm:right-[10%] w-[320px] sm:w-[550px] h-[320px] sm:h-[550px] rounded-full pointer-events-none animate-breathe" style={{ background: 'radial-gradient(circle,rgba(255,0,122,0.10) 0%,transparent 70%)', filter: 'blur(90px)', zIndex: 0, animationDelay: '1.5s' }} />
-
-      {/* Floating particles */}
+    <div className="min-h-screen w-full max-w-full flex flex-col overflow-x-hidden" style={{ background: '#09090b' }}>
+      {/* Animated background ambient blobs clipped inside viewport */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none" style={{ zIndex: 0 }}>
+        <div className="absolute -top-16 left-0 w-[280px] sm:w-[600px] h-[280px] sm:h-[600px] rounded-full animate-breathe" style={{ background: 'radial-gradient(circle,rgba(121,40,202,0.16) 0%,transparent 70%)', filter: 'blur(80px)' }} />
+        <div className="absolute bottom-[10%] right-0 w-[260px] sm:w-[550px] h-[260px] sm:h-[550px] rounded-full animate-breathe" style={{ background: 'radial-gradient(circle,rgba(255,0,122,0.12) 0%,transparent 70%)', filter: 'blur(80px)', animationDelay: '1.5s' }} />
         {[...Array(6)].map((_, i) => (
           <div key={i} className="absolute rounded-full"
             style={{
@@ -263,59 +268,61 @@ export default function App() {
       <Header currentUrl={url} openTranscriptSignal={transcriptSignal} />
 
       {/* Main Container */}
-      <main className="flex-1 flex flex-col items-center px-3 sm:px-6 pt-6 sm:pt-10 pb-12 sm:pb-16 z-10 w-full max-w-4xl mx-auto">
+      <main className="flex-1 flex flex-col items-center px-3.5 sm:px-6 pt-4 sm:pt-10 pb-10 sm:pb-16 z-10 w-full max-w-4xl mx-auto">
 
         {/* Hero Section */}
-        <div className="text-center max-w-3xl mx-auto mb-6 sm:mb-8 px-2">
+        <div className="text-center w-full max-w-3xl mx-auto mb-4 sm:mb-7 px-1">
           {/* Badge */}
           <div
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/10 text-pink-400 text-[11px] sm:text-xs font-bold mb-3 sm:mb-4 shadow-inner max-w-full truncate"
-            style={{ opacity: 0, animation: 'fadeIn 0.5s ease 0.1s forwards, float 4s ease-in-out 0.7s infinite' }}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/15 text-pink-300 text-[11px] sm:text-xs font-bold mb-3 sm:mb-4 shadow-inner max-w-full"
+            style={{ opacity: 0, animation: 'fadeIn 0.5s ease 0.1s forwards' }}
           >
-            <Sparkles className="w-3.5 h-3.5 flex-shrink-0 animate-spin-custom" style={{ animationDuration: '3s' }} />
+            <Sparkles className="w-3.5 h-3.5 flex-shrink-0 text-pink-400" />
             <span className="truncate">{t('badge')}</span>
           </div>
 
           <h1
-            className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-2.5 sm:mb-3 leading-tight"
+            className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-2 sm:mb-3 leading-snug"
             style={{ opacity: 0, animation: 'fadeIn 0.5s ease 0.2s forwards' }}
           >
             {t('heroTitle')}{' '}
-            <span className="shimmer-text whitespace-nowrap">MP4 &amp; MP3</span>
+            <span className="shimmer-text inline-block">MP4 &amp; MP3</span>
           </h1>
 
           <p
-            className="text-white/40 text-xs sm:text-sm md:text-base font-medium leading-relaxed max-w-lg mx-auto"
+            className="text-white/70 text-[13px] sm:text-sm md:text-base font-medium leading-relaxed max-w-lg mx-auto"
             style={{ opacity: 0, animation: 'fadeIn 0.5s ease 0.35s forwards' }}
           >
             {t('heroSub')}
           </p>
         </div>
 
-        {/* Supported Platforms Pills */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mb-6 sm:mb-7 max-w-2xl px-2"
+        {/* Supported Platforms Pills — single scrollable row on mobile, wrapped on desktop */}
+        <div className="w-full max-w-2xl mb-4 sm:mb-7"
           style={{ opacity: 0, animation: 'fadeIn 0.5s ease 0.4s forwards' }}>
-          <span className="text-[10px] sm:text-[11px] text-white/40 font-semibold mr-1 flex items-center gap-1">
-            <Globe className="w-3 h-3 text-pink-400" />
-            {t('supportedPlatforms')}
-          </span>
-          {SUPPORTED_SITES.map(s => (
-            <span
-              key={s.name}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.03] border border-white/10 text-white/70 text-[10px] sm:text-[11px] font-semibold hover:border-white/20 hover:bg-white/[0.06] transition-all"
-            >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: s.color }} />
-              {s.name}
+          <div className="flex items-center sm:justify-center gap-1.5 sm:gap-2 overflow-x-auto sm:overflow-visible sm:flex-wrap no-scrollbar pb-1">
+            <span className="text-[11px] text-white/60 font-semibold mr-0.5 flex items-center gap-1 flex-shrink-0">
+              <Globe className="w-3.5 h-3.5 text-pink-400" />
+              <span className="hidden sm:inline">{t('supportedPlatforms')}</span>
             </span>
-          ))}
+            {SUPPORTED_SITES.map(s => (
+              <span
+                key={s.name}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/12 text-white/85 text-[11px] font-semibold flex-shrink-0"
+              >
+                <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: s.color }} />
+                {s.name}
+              </span>
+            ))}
+          </div>
         </div>
 
         {/* Downloader Card */}
         <div
           id="download"
-          className="relative w-full max-w-2xl backdrop-blur-2xl rounded-2xl p-4 sm:p-7 md:p-8 shadow-2xl mb-6 sm:mb-8 border"
+          className="relative w-full max-w-2xl backdrop-blur-2xl rounded-2xl p-4 sm:p-7 md:p-8 shadow-2xl mb-6 sm:mb-8 border border-white/15"
           style={{
-            background: 'rgba(14,14,22,0.72)',
+            background: 'rgba(18,18,28,0.92)',
             opacity: 0,
             animation: 'fadeIn 0.6s ease 0.45s forwards, borderGlow 3s ease-in-out 1.1s infinite',
           }}
@@ -324,7 +331,7 @@ export default function App() {
           {/* Input Row */}
           <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-2 sm:mb-2.5">
             <div className="relative flex-1 group">
-              <Link className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30 group-focus-within:text-pink-400 transition-colors" />
+              <Link className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/50 group-focus-within:text-pink-400 transition-colors" />
               <input
                 id="urlInput"
                 type="text"
@@ -335,7 +342,7 @@ export default function App() {
                 }}
                 onKeyDown={e => e.key === 'Enter' && handleVerify()}
                 placeholder={t('urlPlaceholder')}
-                className="pl-10 pr-20 py-3 sm:py-3.5 rounded-xl bg-white/[0.03] border border-white/10 text-white text-xs sm:text-sm placeholder-white/25 outline-none focus:border-pink-500/70 focus:bg-white/[0.05] focus:ring-2 focus:ring-pink-500/20 transition-all w-full font-medium"
+                className="pl-10 pr-20 py-3.5 rounded-xl bg-white/[0.06] border border-white/15 text-white text-sm placeholder-white/45 outline-none focus:border-pink-500/80 focus:bg-white/[0.08] focus:ring-2 focus:ring-pink-500/25 transition-all w-full font-medium"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
                 {url ? (
@@ -346,17 +353,17 @@ export default function App() {
                       setDlStatus(null);
                     }}
                     title="Clear input"
-                    className="p-1.5 rounded-lg hover:bg-white/10 text-white/40 hover:text-white cursor-pointer transition-all"
+                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white cursor-pointer transition-all"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 ) : (
                   <button
                     onClick={handlePaste}
                     title="Paste from clipboard"
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-white/50 text-[11px] sm:text-xs font-semibold hover:bg-white/10 hover:text-white cursor-pointer transition-all active:scale-95"
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-white/90 text-xs font-bold hover:bg-white/15 hover:text-white cursor-pointer transition-all active:scale-95"
                   >
-                    <Clipboard className="w-3 h-3" /> <span className="hidden xs:inline">{t('paste')}</span>
+                    <Clipboard className="w-3.5 h-3.5" /> <span>{t('paste')}</span>
                   </button>
                 )}
               </div>
@@ -364,10 +371,10 @@ export default function App() {
             <button
               onClick={handleVerify}
               disabled={verifying || !url.trim()}
-              className={`w-full sm:w-auto px-5 py-3 sm:py-3.5 rounded-xl text-xs sm:text-sm font-bold active:scale-95 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shadow-sm flex items-center justify-center gap-1.5 ${
+              className={`w-full sm:w-auto px-5 py-3.5 rounded-xl text-sm font-bold active:scale-95 cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shadow-sm flex items-center justify-center gap-1.5 ${
                 !preview && url.trim()
                   ? 'text-white border-transparent shadow-lg shadow-pink-500/25 hover:opacity-95'
-                  : 'bg-white/[0.05] border border-white/10 text-white hover:bg-white/[0.1] hover:border-white/20'
+                  : 'bg-white/[0.10] border border-white/20 text-white hover:bg-white/[0.15]'
               }`}
               style={
                 !preview && url.trim()
@@ -518,13 +525,13 @@ export default function App() {
               <button
                 key={m}
                 onClick={() => setMode(m)}
-                className={`flex-1 py-3 sm:py-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 border cursor-pointer transition-all active:scale-[0.98] ${mode === m
-                  ? 'border-pink-500/70 text-white shadow-lg shadow-pink-500/10'
-                  : 'border-white/10 text-white/40 hover:text-white/70 hover:border-white/20 bg-white/[0.02]'
+                className={`flex-1 py-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 border cursor-pointer transition-all active:scale-[0.98] ${mode === m
+                  ? 'border-pink-500/80 text-white shadow-lg shadow-pink-500/15'
+                  : 'border-white/15 text-white/70 hover:text-white hover:border-white/25 bg-white/[0.04]'
                   }`}
-                style={mode === m ? { background: 'linear-gradient(135deg, rgba(255,0,122,0.12), rgba(121,40,202,0.08))' } : {}}
+                style={mode === m ? { background: 'linear-gradient(135deg, rgba(255,0,122,0.18), rgba(121,40,202,0.14))' } : {}}
               >
-                <span className={mode === m ? 'text-pink-400' : 'text-white/40'}>{icon}</span>
+                <span className={mode === m ? 'text-pink-400' : 'text-white/60'}>{icon}</span>
                 <span className="truncate">{label}</span>
               </button>
             ))}
@@ -533,27 +540,27 @@ export default function App() {
           {/* Quality Options */}
           <div className="mb-5 sm:mb-6">
             <div className="flex items-center justify-between mb-2.5 sm:mb-3">
-              <p className="text-[11px] sm:text-xs font-bold text-white/40 uppercase tracking-wider">
+              <p className="text-xs font-bold text-white/70 uppercase tracking-wider">
                 {mode === 'video' ? t('selectVideoQuality') : t('selectAudioQuality')}
               </p>
-              <span className="text-[9px] sm:text-[10px] text-pink-400/80 font-bold uppercase tracking-wider flex items-center gap-1">
-                <ShieldCheck className="w-3 h-3" /> <span className="hidden xs:inline">{t('highPerf')}</span>
+              <span className="text-[10px] text-pink-400 font-bold uppercase tracking-wider flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" /> <span className="hidden sm:inline">{t('highPerf')}</span>
               </span>
             </div>
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:flex sm:flex-wrap gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
               {qualities.map(q => (
                 <button
                   key={q.val}
                   onClick={() => setQuality(q.val)}
-                  className={`px-3 py-2 sm:px-4 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold border cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5 ${quality === q.val
+                  className={`px-3 py-2.5 sm:px-4 sm:py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5 ${quality === q.val
                     ? 'border-transparent text-white shadow-lg'
-                    : 'border-white/10 text-white/40 hover:text-white/70 hover:border-white/20 bg-white/[0.02]'
+                    : 'border-white/15 text-white/75 hover:text-white hover:border-white/25 bg-white/[0.04]'
                     }`}
                   style={quality === q.val ? { background: 'linear-gradient(135deg,#ff007a,#7928ca)', boxShadow: '0 4px 18px rgba(255,0,122,0.3)' } : {}}
                 >
                   <span className="truncate">{q.label}</span>
                   {q.badge && (
-                    <span className={`px-1 py-0.2 rounded text-[9px] font-extrabold uppercase flex-shrink-0 ${quality === q.val ? 'bg-white/20 text-white' : 'bg-white/5 text-white/30'
+                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase flex-shrink-0 ${quality === q.val ? 'bg-white/25 text-white' : 'bg-white/10 text-white/60'
                       }`}>
                       {q.badge}
                     </span>

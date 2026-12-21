@@ -266,6 +266,13 @@ function TranscriptModal({ onClose, initialUrl = '' }) {
 
   async function handlePasteInput() {
     try {
+      if (window.AndroidBridge?.readClipboard) {
+        const text = window.AndroidBridge.readClipboard();
+        if (text) {
+          setInputUrl(text);
+          return;
+        }
+      }
       const text = await navigator.clipboard.readText();
       if (text) setInputUrl(text);
     } catch {
@@ -569,53 +576,59 @@ export default function Header({ currentUrl = '', openTranscriptSignal = 0 }) {
   return (
     <>
       <header className="w-full z-50 sticky top-0">
-        <div className="w-full border-b border-white/8 backdrop-blur-xl" style={{ background: 'rgba(9,9,11,0.85)' }}>
-          <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between">
+        <div className="w-full border-b border-white/12 backdrop-blur-xl" style={{ background: 'rgba(9,9,11,0.94)' }}>
+          <div className="max-w-5xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
 
             {/* Logo */}
-            <div className="flex items-center gap-2 sm:gap-3">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden flex items-center justify-center flex-shrink-0 animate-pulse-glow"
-                style={{ background: '#0e0c18', border: '1.5px solid rgba(121,40,202,0.4)', boxShadow: '0 0 14px rgba(121,40,202,0.3)' }}>
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl overflow-hidden flex items-center justify-center flex-shrink-0"
+                style={{ background: '#0e0c18', border: '1.5px solid rgba(168,85,247,0.45)', boxShadow: '0 0 12px rgba(121,40,202,0.3)' }}>
                 <KLogo size={40} className="w-full h-full" />
               </div>
-              <div className="flex flex-col leading-none">
-                <span className="text-white font-extrabold text-sm sm:text-base tracking-tight">K-Download</span>
-                <span className="hidden xs:inline-block text-white/35 text-[9px] sm:text-[10px] font-medium tracking-wide">Any Link · Fast · Private</span>
+              <div className="flex flex-col leading-tight min-w-0">
+                <span className="text-white font-extrabold text-sm sm:text-base tracking-tight whitespace-nowrap">K-Download</span>
+                <span className="hidden sm:inline-block text-white/50 text-[10px] font-medium tracking-wide whitespace-nowrap">Any Link · Fast · Private</span>
               </div>
             </div>
 
             {/* Nav */}
-            <div className="flex items-center gap-1 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
               {/* Transcript Button */}
               <button
                 onClick={() => setShowTranscript(true)}
-                className="flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold text-pink-300 hover:text-white border border-pink-500/30 hover:border-pink-500/60 bg-pink-500/10 hover:bg-pink-500/20 cursor-pointer transition-all active:scale-95 shadow-sm"
+                title={t('transcript')}
+                aria-label={t('transcript')}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold text-pink-200 hover:text-white border border-pink-500/40 hover:border-pink-500/70 bg-pink-500/15 hover:bg-pink-500/25 cursor-pointer transition-all active:scale-95"
               >
-                <FileText className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-pink-400" />
-                <span>{t('transcript')}</span>
+                <FileText className="w-4 h-4 text-pink-400 flex-shrink-0" />
+                <span className="hidden sm:inline whitespace-nowrap">{t('transcript')}</span>
               </button>
 
               {/* About */}
               <button onClick={() => setShowAbout(true)}
-                className="flex items-center gap-1 sm:gap-1.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-white/60 hover:text-white hover:bg-white/[0.06] cursor-pointer transition-all">
-                <Info className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span className="hidden xs:inline">{t('about')}</span>
+                title={t('about')}
+                aria-label={t('about')}
+                className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-white/75 hover:text-white hover:bg-white/[0.08] cursor-pointer transition-all">
+                <Info className="w-4 h-4" />
+                <span className="hidden sm:inline">{t('about')}</span>
               </button>
 
               {/* Contact */}
               <button onClick={() => setShowContact(true)}
-                className="flex items-center gap-1 sm:gap-1.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-white/60 hover:text-white hover:bg-white/[0.06] cursor-pointer transition-all">
-                <Mail className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span className="hidden xs:inline">{t('contact')}</span>
+                title={t('contact')}
+                aria-label={t('contact')}
+                className="flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-semibold text-white/75 hover:text-white hover:bg-white/[0.08] cursor-pointer transition-all">
+                <Mail className="w-4 h-4" />
+                <span className="hidden sm:inline">{t('contact')}</span>
               </button>
 
               {/* Language switcher */}
-              <div className="flex items-center gap-0.5 sm:gap-1 p-0.5 sm:p-1 rounded-xl bg-white/[0.04] border border-white/10">
+              <div className="flex items-center gap-0.5 p-0.5 sm:p-1 rounded-xl bg-white/[0.06] border border-white/15 flex-shrink-0">
                 <button
                   onClick={() => setLang('en')}
-                  className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer ${lang === 'en'
+                  className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${lang === 'en'
                     ? 'text-white shadow-sm'
-                    : 'text-white/35 hover:text-white/60'
+                    : 'text-white/60 hover:text-white'
                     }`}
                   style={lang === 'en' ? { background: 'linear-gradient(135deg,#ff007a,#7928ca)' } : {}}
                   title="English"
@@ -624,9 +637,9 @@ export default function Header({ currentUrl = '', openTranscriptSignal = 0 }) {
                 </button>
                 <button
                   onClick={() => setLang('kh')}
-                  className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-all cursor-pointer ${lang === 'kh'
+                  className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[11px] font-extrabold transition-all cursor-pointer ${lang === 'kh'
                     ? 'text-white shadow-sm'
-                    : 'text-white/35 hover:text-white/60'
+                    : 'text-white/60 hover:text-white'
                     }`}
                   style={lang === 'kh' ? { background: 'linear-gradient(135deg,#ff007a,#7928ca)' } : {}}
                   title="ខ្មែរ"
@@ -645,7 +658,7 @@ export default function Header({ currentUrl = '', openTranscriptSignal = 0 }) {
 
           </div>
         </div>
-        <div className="h-px w-full" style={{ background: 'linear-gradient(90deg,transparent,rgba(255,0,122,0.4),transparent)' }} />
+        <div className="h-px w-full" style={{ background: 'linear-gradient(90deg,transparent,rgba(255,0,122,0.45),transparent)' }} />
       </header>
 
       {showTranscript && <TranscriptModal onClose={() => setShowTranscript(false)} initialUrl={currentUrl} />}
