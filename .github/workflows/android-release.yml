@@ -1,0 +1,146 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'App version name (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            VER="${{ github.event.inputs.version }}"
+          else
+            VER="1.0.0"
+          fi
+          echo "name=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+          echo "code=${GITHUB_RUN_NUMBER:-100}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build React frontend
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+          mkdir -p android/app/src/main/assets/www
+          cp -r frontend/dist/* android/app/src/main/assets/www/
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Prepare release signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          K_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          K_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KS_PATH="${{ github.workspace }}/android/release.keystore"
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$KS_PATH"
+            echo "KEYSTORE_PASSWORD=${KS_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${K_ALIAS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${K_PASS}" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KS_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias kdownload \
+              -storepass kdownload123 \
+              -keypass kdownload123 \
+              -dname "CN=K-Download, OU=Mobile, O=Pozzkak, L=PhnomPenh, S=PP, C=KH"
+            echo "KEYSTORE_PASSWORD=kdownload123" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=kdownload" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=kdownload123" >> "$GITHUB_ENV"
+          fi
+          echo "KEYSTORE_FILE=${KS_PATH}" >> "$GITHUB_ENV"
+
+      - name: Compile Android Release APKs
+        run: |
+          gradle -p android assembleRelease \
+            -PAPP_VERSION_NAME="${{ steps.version.outputs.name }}" \
+            -PAPP_VERSION_CODE="${{ steps.version.outputs.code }}" \
+            --no-daemon
+
+      - name: Collect and rename APKs
+        run: |
+          mkdir -p dist-apk
+          VER="${{ steps.version.outputs.name }}"
+          OUT_DIR="android/app/build/outputs/apk/release"
+          ls -la "$OUT_DIR"
+          if [[ -f "$OUT_DIR/app-arm64-v8a-release.apk" ]]; then
+            cp "$OUT_DIR/app-arm64-v8a-release.apk" "dist-apk/K-Download-v${VER}-android-arm64-v8a.apk"
+          fi
+          if [[ -f "$OUT_DIR/app-armeabi-v7a-release.apk" ]]; then
+            cp "$OUT_DIR/app-armeabi-v7a-release.apk" "dist-apk/K-Download-v${VER}-android-armeabi-v7a.apk"
+          fi
+          if [[ -f "$OUT_DIR/app-universal-release.apk" ]]; then
+            cp "$OUT_DIR/app-universal-release.apk" "dist-apk/K-Download-v${VER}-android-universal.apk"
+          fi
+          ls -lh dist-apk/
+
+      - name: Upload APK build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: K-Download-Android-v${{ steps.version.outputs.name }}
+          path: dist-apk/*.apk
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: K-Download Android ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## K-Download for Android (${{ steps.version.outputs.tag }})
+
+            Standalone on-device video & audio downloader powered by **yt-dlp** and **FFmpeg** — no remote server required.
+
+            ### Which APK should I install?
+            - **`K-Download-v${{ steps.version.outputs.name }}-android-arm64-v8a.apk`** *(Recommended for most modern Android phones)*
+            - **`K-Download-v${{ steps.version.outputs.name }}-android-armeabi-v7a.apk`** *(For older 32-bit Android devices)*
+            - **`K-Download-v${{ steps.version.outputs.name }}-android-universal.apk`** *(Works on all Android architectures)*
+
+            ### Setup on Android
+            1. Download the APK above on your Android device.
+            2. Open the downloaded `.apk` file and allow **"Install from unknown sources"** if prompted.
+            3. Open **K-Download** — downloads are saved directly to `Downloads/K-Download/`.
+            4. Tip: You can also tap **Share → K-Download** from YouTube, TikTok, Facebook, or Instagram!
+          files: dist-apk/*.apk

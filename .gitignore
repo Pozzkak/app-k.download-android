@@ -12,6 +12,15 @@ build-resources/
 release/
 dist/
 
+# Android Build Artifacts
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/app/src/main/assets/www/
+*.keystore
+*.jks
+
 # Node
 node_modules/
 npm-debug.log*

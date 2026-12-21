@@ -122,6 +122,13 @@ export default function App() {
 
   useEffect(() => {
     refreshHistory();
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const shared = params.get('url');
+      if (shared) setUrl(shared);
+    } catch {
+      // ignore invalid query params
+    }
   }, []);
 
   useEffect(() => {
