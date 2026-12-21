@@ -503,11 +503,14 @@ class LocalApiServer(
     private fun serveStaticAsset(uri: String): Response {
         val cleanPath = uri.trimStart('/').ifEmpty { "index.html" }
         val assetPath = "www/$cleanPath"
-        val stream = openAssetOrNull(assetPath)
-            ?: openAssetOrNull("www/index.html")
-            ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Frontend bundle not found")
-
-        val resolvedName = if (openAssetOrNull(assetPath) != null) cleanPath else "index.html"
+        val direct = openAssetOrNull(assetPath)
+        val (stream, resolvedName) = if (direct != null) {
+            direct to cleanPath
+        } else {
+            val fallback = openAssetOrNull("www/index.html")
+                ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Frontend bundle not found")
+            fallback to "index.html"
+        }
         return newChunkedResponse(Response.Status.OK, guessMimeType(resolvedName), stream)
     }
 
