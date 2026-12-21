@@ -189,6 +189,52 @@ class LocalApiServer(
         return jsonResponse(JSONObject().put("task_id", taskId).put("status", "queued"))
     }
 
+    private fun isYouTubeUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.contains("youtube.com") || lower.contains("youtu.be")
+    }
+
+    private fun buildDownloadRequest(
+        state: TaskState,
+        outputTemplate: String,
+        playerClient: String? = null,
+        progressiveFallback: Boolean = false
+    ): YoutubeDLRequest {
+        return YoutubeDLRequest(state.url).apply {
+            addOption("--no-playlist")
+            addOption("--no-warnings")
+            addOption("--restrict-filenames")
+            addOption("--force-ipv4")
+            addOption("--no-check-certificates")
+            addOption("--retries", "3")
+            addOption("--fragment-retries", "3")
+            addOption("-o", outputTemplate)
+
+            if (!playerClient.isNullOrBlank()) {
+                addOption("--extractor-args", "youtube:player_client=$playerClient")
+            }
+
+            if (state.mode == "mp3") {
+                addOption("-x")
+                addOption("--audio-format", "mp3")
+                addOption("--audio-quality", state.quality)
+            } else if (progressiveFallback) {
+                addOption("-f", "best[ext=mp4]/best")
+                addOption("--merge-output-format", "mp4")
+            } else {
+                val formatExpr = when (state.quality) {
+                    "1080" -> "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"
+                    "720" -> "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]/best"
+                    "480" -> "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]/best"
+                    "360" -> "bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[height<=360]/best"
+                    else -> "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best"
+                }
+                addOption("-f", formatExpr)
+                addOption("--merge-output-format", "mp4")
+            }
+        }
+    }
+
     private fun runDownloadTask(state: TaskState) {
         val workDir = File(context.cacheDir, "dl_${state.taskId}")
         workDir.mkdirs()
@@ -199,34 +245,65 @@ class LocalApiServer(
             upsertHistory(state)
 
             val outputTemplate = File(workDir, "%(title).120B.%(ext)s").absolutePath
-            val request = YoutubeDLRequest(state.url).apply {
-                addOption("--no-playlist")
-                addOption("--no-warnings")
-                addOption("--restrict-filenames")
-                addOption("-o", outputTemplate)
+            val isYt = isYouTubeUrl(state.url)
 
-                if (state.mode == "mp3") {
-                    addOption("-x")
-                    addOption("--audio-format", "mp3")
-                    addOption("--audio-quality", state.quality)
-                } else {
-                    val formatExpr = when (state.quality) {
-                        "1080" -> "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[height<=1080][ext=mp4]/best[height<=1080]/best"
-                        "720" -> "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best"
-                        "480" -> "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/best[height<=480][ext=mp4]/best[height<=480]/best"
-                        "360" -> "bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best[height<=360][ext=mp4]/best[height<=360]/best"
-                        else -> "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+            // For YouTube, try proven Android/VR/TV/Web-embedded clients automatically if 403 occurs
+            val attempts: List<Pair<String?, Boolean>> = if (isYt) {
+                listOf(
+                    "android_vr,tv_embedded,web_embedded" to false,
+                    "android,ios,mweb" to false,
+                    null to false,
+                    "android_vr,tv_embedded" to true
+                )
+            } else {
+                listOf(null to false)
+            }
+
+            var lastError: Exception? = null
+            var succeeded = false
+            var triedYtDlpUpdate = false
+
+            for ((idx, attempt) in attempts.withIndex()) {
+                val (client, progFallback) = attempt
+                try {
+                    // Clean partial files between retries
+                    workDir.listFiles()?.forEach { it.delete() }
+                    if (idx > 0) {
+                        state.progress = "Retrying stream..."
                     }
-                    addOption("-f", formatExpr)
-                    addOption("--merge-output-format", "mp4")
+                    val req = buildDownloadRequest(state, outputTemplate, client, progFallback)
+                    YoutubeDL.getInstance().execute(req, state.taskId) { progress, _, _ ->
+                        if (progress >= 0f) {
+                            val pct = progress.toInt().coerceIn(0, 99)
+                            state.progress = "$pct%"
+                        }
+                    }
+                    succeeded = true
+                    break
+                } catch (e: Exception) {
+                    lastError = e
+                    val msg = e.message.orEmpty()
+                    Log.w(TAG, "Download attempt ${idx + 1} (client=$client) failed: $msg")
+
+                    // On first 403/Forbidden error, update yt-dlp on-device before retrying
+                    if (!triedYtDlpUpdate && (msg.contains("403", true) || msg.contains("Forbidden", true))) {
+                        triedYtDlpUpdate = true
+                        state.progress = "Updating yt-dlp engine..."
+                        try {
+                            YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.NIGHTLY)
+                        } catch (_: Exception) {
+                            try {
+                                YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
+                            } catch (_: Exception) {
+                                // Ignore update failure and continue fallback clients
+                            }
+                        }
+                    }
                 }
             }
 
-            YoutubeDL.getInstance().execute(request, state.taskId) { progress, _, _ ->
-                if (progress >= 0f) {
-                    val pct = progress.toInt().coerceIn(0, 99)
-                    state.progress = "$pct%"
-                }
+            if (!succeeded) {
+                throw (lastError ?: IllegalStateException("Download failed."))
             }
 
             val produced = workDir.listFiles()
